@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Chromium Range Height / ClientRects Bug</title>
+    <style>
+      .para {
+        outline: 1px solid orchid;
+        word-wrap: break-word;
+        white-space: pre-wrap;
+        width: 630px; /* fixed width to break the text at exact point */
+        margin: 0 auto;
+        color: rgb(0, 0, 0);
+        font-size: 13.5pt;
+        font-style: normal;
+        font-variant: normal;
+        text-transform: none;
+        line-height: 27.9px;
+        font-family: "Segoe UI", sans-serif;
+        font-weight: normal;
+      }
+
+      .para span {
+        outline: 1px solid red;
+      }
+
+      .rtl {
+        direction: rtl;
+      }
+
+      body {
+        min-height: 100vh;
+        display: flex;
+        flex-direction: row;
+        align-items: flex-start;
+        gap: 48px;
+        padding: 32px 40px;
+        box-sizing: border-box;
+      }
+
+      #left-panel {
+        flex: 0 0 320px;
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+      }
+
+      #right-panel {
+        flex: 1 1 auto;
+        display: flex;
+        flex-direction: column;
+        gap: 32px;
+        align-items: flex-start;
+      }
+
+      #controls {
+        text-align: left;
+        font: 14px/1.4 system-ui, sans-serif;
+        padding: 16px 18px;
+        background: #fafafa;
+        border: 1px solid #ddd;
+        border-radius: 6px;
+        box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+      }
+
+      #controls label {
+        display: block;
+        margin-bottom: 10px;
+        cursor: pointer;
+        user-select: none;
+      }
+      #controls label:last-child { margin-bottom: 0; }
+
+      #summary {
+        font: 12px/1.5 system-ui, sans-serif;
+        background: #f5f5f5;
+        border: 1px solid #ddd;
+        padding: 10px 14px;
+        border-radius: 6px;
+        white-space: pre-wrap;
+        min-height: 80px;
+      }
+
+      .para {
+        margin: 0 0 28px 0;
+      }
+
+      .para:last-of-type { margin-bottom: 0; }
+
+      .range-highlight {
+        mix-blend-mode: multiply;
+      }
+
+      #summary .status-yes { color:#0a6e14; font-weight:600; }
+      #summary .status-no { color:#b00020; font-weight:600; }
+      #summary .diff-problem { background:#ffecec; border-left:4px solid #ff5252; padding:2px 6px; margin:2px 0; display:block; font-family:monospace; }
+      #summary .diff-ok { background:#e9f8ea; border-left:4px solid #2f9e44; padding:2px 6px; margin:2px 0; display:block; font-family:monospace; }
+      #summary .section-label { font-size:11px; text-transform:uppercase; letter-spacing:.5px; color:#555; margin:6px 0 2px; display:block; }
+      #summary code { font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; font-size:12px; }
+    </style>
+  </head>
+  <body>
+    <div id="left-panel">
+      <div id="controls">
+        <label><input type="checkbox" id="togglePreWrap" checked /> white-space: pre-wrap</label>
+        <label><input type="checkbox" id="toggleRTL" checked /> RTL (first paragraph)</label>
+      </div>
+      <div id="summary" aria-live="polite"></div>
+    </div>
+    <div id="right-panel">
+      <p class="para rtl"><span >הווידיאו</span
+      ><span > </span
+      ><span >מספק</span
+      ><span > </span><span >דרך</span
+      ><span > </span
+      ><span >חזקה</span
+      ><span > </span
+      ><span >לעזור</span
+      ><span > </span><span >לך</span
+      ><span > </span
+      ><span >להוכיח</span
+      ><span > </span><span >את</span
+      ><span > </span
+      ><span >נקודתך</span
+      ><span >. </span
+      ><span >כאשר</span
+      ><span > </span><span >אתה</span
+      ><span > </span
+      ><span >לוחץ</span
+      ><span > </span><span >על</span
+      ><span > </span
+      ><span >וידיאו</span
+      ><span class="NormalTextRun getRange"> </span
+      ><span >מקוו</span
+      ><span >f</span><span >ן</span></p>
+  <p class="para"><span >F</span
+      ><span >safasfsa</span
+      ><span >fsaf</span
+      ><span > </span
+      ><span >fsafsaf</span
+      ><span > a </span
+      ><span >fasf</span
+      ><span > </span><span >as</span
+      ><span > </span
+      ><span >ffsaf</span
+      ><span > </span
+      ><span >safsaf</span
+      ><span > </span><span >af</span
+      ><span > </span><span >af</span
+      ><span > </span><span >asf</span
+      ><span > </span
+      ><span >asfsafsafsafsafsa</span
+      ><span > </span
+      ><span >asfsaffsa</span
+      ><span >aaaa</span
+      ><span class="NormalTextRun getRange"> </span
+      ><span >fsafasfa</span
+      ><span > </span><span >tes</span
+      ><span > </span></p>
+      <section id="readme" style="max-width:630px;font:13px/1.5 system-ui, sans-serif; background:#f6f8fa; border:1px solid #d0d7de; padding:14px 16px; border-radius:6px; color:#24292f; box-shadow:0 1px 2px rgba(0,0,0,0.04);">
+        <h2 style="margin:0 0 8px;font:600 16px/1.3 system-ui, sans-serif;">POC: Chromium Range Height / ClientRects Bug</h2>
+        <p style="margin:0 0 8px;">This proof-of-concept demonstrates a rendering quirk (bug) observed in Chromium-based browsers when all of the following conditions occur together:</p>
+        <ul style="margin:0 0 10px 18px; padding:0;">
+          <li>Paragraph (or inline container) in <code>direction: rtl</code>.</li>
+          <li><code>white-space: pre-wrap</code> active (toggleable above).</li>
+          <li>A DOM <code>Range</code> is created at the visual end of a line (start = trailing space node, end = next text node with offset 0).</li>
+        </ul>
+        <p style="margin:0 0 8px;">In Chromium, the range's <code>getClientRects()</code> may return multiple rects and the <code>getBoundingClientRect().height</code> can reflect a larger (merged or non-merged) block than the expected single line height. Other engines (e.g. Firefox / WebKit) typically return a single rect whose height matches one line.</p>
+        <p style="margin:0 0 8px;">Visual aids:</p>
+        <ul style="margin:0 0 10px 18px; padding:0;">
+          <li><span style="display:inline-block;width:12px;height:12px;background:rgba(255,255,0,0.35);outline:1px solid rgba(255,200,0,0.9);vertical-align:middle;margin-right:4px;"></span> Yellow overlay: measured <code>Range</code> client rects.</li>
+          <li><span style="display:inline-block;width:12px;height:12px;outline:1px solid red;vertical-align:middle;margin-right:4px;"></span> Red boxes: individual <code>&lt;span&gt;</code> fragments (inline runs).</li>
+          <li><span style="display:inline-block;width:12px;height:12px;border:1px dotted magenta;vertical-align:middle;margin-right:4px;"></span> Magenta dotted: Chrome-like accumulated union (emulated).</li>
+        </ul>
+        <p style="margin:0 0 0;">Use the checkboxes to toggle <strong>RTL</strong> and <strong>white-space: pre-wrap</strong>, then inspect console logs for <code>Range</code> metrics vs the Chrome-like union.</p>
+      </section>
+    </div>
+    <script>
+      (function () {
+        // Compute next representable float64 greater than value (similar to SetToNextWidth/Height intent)
+        function nextUp(x) {
+          if (!Number.isFinite(x)) return x;
+          if (x === 0) x = 0; // normalize -0
+          const buf = new ArrayBuffer(8);
+          const view = new DataView(buf);
+          view.setFloat64(0, x, false);
+          let hi = view.getUint32(0, false);
+          let lo = view.getUint32(4, false);
+          if (x >= 0) {
+            if (lo === 0xffffffff) {
+              lo = 0;
+              hi += 1;
+            } else {
+              lo += 1;
+            }
+          } else {
+            if (lo === 0) {
+              lo = 0xffffffff;
+              hi -= 1;
+            } else {
+              lo -= 1;
+            }
+          }
+          view.setUint32(0, hi, false);
+          view.setUint32(4, lo, false);
+          return view.getFloat64(0, false);
+        }
+
+        // Chrome-like unionEvenIfEmpty: unions two rects even if width/height are 0 and compensates floating error
+        function unionEvenIfEmpty(base, r) {
+          if (!base) {
+            return { x: r.x, y: r.y, width: r.width, height: r.height };
+          }
+          const rx = Math.min(base.x, r.x);
+          const ry = Math.min(base.y, r.y);
+          const baseRight = base.x + base.width;
+          const baseBottom = base.y + base.height;
+          const rRight = r.x + r.width;
+          const rBottom = r.y + r.height;
+          const rr = Math.max(baseRight, rRight);
+          const rb = Math.max(baseBottom, rBottom);
+          let width = rr - rx;
+          let height = rb - ry;
+          // Adjust if due to floating rounding the right/bottom would shrink
+          if (rx + width < rr) {
+            width = nextUp(width);
+          }
+          if (ry + height < rb) {
+            height = nextUp(height);
+          }
+          return { x: rx, y: ry, width, height };
+        }
+
+        function chromeLikeUnionFromClientRects(rects) {
+          let acc = null;
+          rects.forEach((r) => {
+            acc = unionEvenIfEmpty(acc, r);
+          });
+          return acc || { x: 0, y: 0, width: 0, height: 0 };
+        }
+
+        function findNextTextNode(node) {
+          let n = node;
+          while (n) {
+            n = n.nextSibling;
+            if (!n) return null;
+            if (n.nodeType === Node.TEXT_NODE) {
+              if (n.textContent.length === 0) continue; // skip empty
+              return n;
+            }
+            if (n.nodeType === Node.ELEMENT_NODE) {
+              // prefer its first text child
+              const tc = n.firstChild;
+              if (tc && tc.nodeType === Node.TEXT_NODE) return tc;
+            }
+          }
+          return null;
+        }
+
+        function highlightRange(range, index, bounding) {
+          const rects = Array.from(range.getClientRects());
+          rects.forEach((r, i) => {
+            const hl = document.createElement("div");
+            hl.className = "range-highlight";
+            hl.dataset.type = "client-rect";
+            Object.assign(hl.style, {
+              position: "absolute",
+              pointerEvents: "none",
+              background: "rgba(255,255,0,0.35)",
+              outline: "1px solid rgba(255,200,0,0.9)",
+              left: r.left + window.scrollX + "px",
+              top: r.top + window.scrollY + "px",
+              width: r.width + "px",
+              height: r.height + "px",
+              zIndex: 9999,
+              font: "10px/1 sans-serif",
+              color: "#000",
+            });
+            hl.dataset.rangeIndex = index;
+            document.body.appendChild(hl);
+          });
+        }
+
+        function logRangeInfo(range, idx, el) {
+          const bounding = range.getBoundingClientRect();
+          const clientRects = Array.from(range.getClientRects()).map((r) => ({
+            x: r.x,
+            y: r.y,
+            top: r.top,
+            left: r.left,
+            right: r.right,
+            bottom: r.bottom,
+            width: r.width,
+            height: r.height,
+          }));
+          const elementRect = el.getBoundingClientRect();
+          const totalClientHeight = clientRects.reduce(
+            (acc, r) => acc + r.height,
+            0
+          );
+          const chromeLikeUnion = chromeLikeUnionFromClientRects(clientRects);
+          console.group("Range #" + idx);
+          console.log(
+            "Start node text:",
+            range.startContainer.nodeType === Node.TEXT_NODE
+              ? range.startContainer.textContent
+              : range.startContainer
+          );
+          console.log("Start offset:", range.startOffset);
+          console.log(
+            "End node text:",
+            range.endContainer.nodeType === Node.TEXT_NODE
+              ? range.endContainer.textContent
+              : range.endContainer
+          );
+          console.log("End offset:", range.endOffset);
+          console.log("Range.getBoundingClientRect():", {
+            x: bounding.x,
+            y: bounding.y,
+            top: bounding.top,
+            left: bounding.left,
+            right: bounding.right,
+            bottom: bounding.bottom,
+            width: bounding.width,
+            height: bounding.height,
+          });
+          console.log("Range bounding height:", bounding.height);
+          console.log("Source .getRange element getBoundingClientRect():", {
+            x: elementRect.x,
+            y: elementRect.y,
+            top: elementRect.top,
+            left: elementRect.left,
+            right: elementRect.right,
+            bottom: elementRect.bottom,
+            width: elementRect.width,
+            height: elementRect.height,
+          });
+          console.log("Source element height:", elementRect.height);
+          console.log(
+            "Sum of client rect heights (line boxes):",
+            totalClientHeight
+          );
+          console.log("Client rects:", clientRects);
+          console.log(
+            "Chrome-like unionEvenIfEmpty result:",
+            chromeLikeUnion,
+            "height:",
+            chromeLikeUnion.height
+          );
+          console.groupEnd();
+          return { bounding, chromeLikeUnion };
+        }
+
+        function clearOverlays() {
+          document
+            .querySelectorAll(
+              '[data-type="client-rect"]'
+            )
+            .forEach((el) => el.remove());
+        }
+
+        function summarize(heights) {
+          const summaryEl = document.getElementById("summary");
+          if (!summaryEl) return;
+          if (heights.length === 0) {
+            summaryEl.textContent = "No ranges found.";
+            return;
+          }
+          const to4 = (n) => n.toFixed(4);
+          const uniqueBounding = [...new Set(heights.map(h => to4(h.boundingHeight)))];
+          const uniqueUnion = [...new Set(heights.map(h => to4(h.chromeUnionHeight)))];
+          const allBoundingEqual = uniqueBounding.length === 1;
+          const allUnionEqual = uniqueUnion.length === 1;
+
+          let html = '';
+          html += `<span class="section-label">Overall Equality</span>`;
+          html += `<div>All range bounding heights equal? <span class="${allBoundingEqual ? 'status-yes' : 'status-no'}">${allBoundingEqual ? 'YES' : 'NO'}</span></div>`;
+          if (allBoundingEqual) {
+            html += `<div>Common bounding height: <code>${uniqueBounding[0]}</code></div>`;
+          }
+          html += `<div>All chrome-union heights equal? <span class="${allUnionEqual ? 'status-yes' : 'status-no'}">${allUnionEqual ? 'YES' : 'NO'}</span></div>`;
+          if (allUnionEqual) {
+            html += `<div>Common chrome-union height: <code>${uniqueUnion[0]}</code></div>`;
+          }
+
+          if (!allBoundingEqual || !allUnionEqual) {
+            html += `<span class="section-label">Per Range Detail</span>`;
+            heights.forEach(h => {
+              const b = h.boundingHeight;
+              const c = h.chromeUnionHeight;
+              const diff = c - b;
+              const same = Math.abs(diff) < 1e-6;
+              const cls = same ? 'diff-ok' : 'diff-problem';
+              html += `<span class="${cls}">#${h.index} bounding=<code>${to4(b)}</code> chromeUnion=<code>${to4(c)}</code>${same ? '' : ` Δ=<code>${diff>0?'+':''}${to4(diff)}</code>`}</span>`;
+            });
+          }
+
+          summaryEl.innerHTML = html;
+        }
+
+        function process() {
+          clearOverlays();
+          const targets = document.querySelectorAll(".getRange");
+          const heights = [];
+          targets.forEach((el, idx) => {
+            const startText = el.firstChild;
+            if (!startText || startText.nodeType !== Node.TEXT_NODE) return;
+            const endText = findNextTextNode(el);
+            if (!endText) return;
+            // Use the newer Range() constructor instead of document.createRange()
+            const range = new Range();
+            try {
+              range.setStart(startText, 0);
+              // Per request: end container is the next text node with offset 0 (exclusive)
+              range.setEnd(endText, 0);
+            } catch (e) {
+              console.warn("Failed to set range for index", idx, e);
+              return;
+            }
+            const { bounding, chromeLikeUnion } = logRangeInfo(range, idx, el);
+            highlightRange(range, idx, bounding);
+            heights.push({
+              index: idx,
+              boundingHeight: bounding.height,
+              chromeUnionHeight: chromeLikeUnion.height,
+            });
+          });
+          summarize(heights);
+        }
+
+        if (document.readyState === "loading") {
+          document.addEventListener("DOMContentLoaded", process);
+        } else {
+          process();
+        }
+
+        const toggle = document.getElementById("togglePreWrap");
+        if (toggle) {
+          toggle.addEventListener("change", () => {
+            document.querySelectorAll(".para").forEach((p) => {
+              p.style.whiteSpace = toggle.checked ? "pre-wrap" : "normal";
+            });
+            requestAnimationFrame(process);
+          });
+        }
+
+        const rtlToggle = document.getElementById("toggleRTL");
+        if (rtlToggle) {
+          rtlToggle.addEventListener("change", () => {
+            const firstPara = document.querySelector(".para.rtl") || document.querySelector(".para");
+            if (firstPara) {
+              if (rtlToggle.checked) {
+                firstPara.classList.add("rtl");
+              } else {
+                firstPara.classList.remove("rtl");
+              }
+              requestAnimationFrame(process);
+            }
+          });
+        }
+      })();
+    </script>
+  </body>
+</html>
